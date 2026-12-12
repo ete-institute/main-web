@@ -1833,6 +1833,7 @@ inits.trust = {fn:function(){
       planes.push({n:n, d:n.dot(a)});
     }
   })();
+  var composedBox = null, composedMeta = null;   /* the composed mode was removed; nothing sets these */
   function insideHull(p, eps){
     eps = eps || 0.01;
     if(composedBox){
@@ -2018,7 +2019,7 @@ inits.trust = {fn:function(){
   document.querySelectorAll('.mode-btn[data-mode]').forEach(function(b){
     b.addEventListener('click', function(){ setMode(b.dataset.mode); });
   });
-  if(window.__COMPOSED) loadComposed(window.__COMPOSED); else setMode('symmetry');
+  setMode('symmetry');   /* a composition handed over by the composer is loaded by __trustLoad below */
   var agentsEl = document.getElementById('agents');
   var focusA = -1;
   AGENTS.forEach(function(a, i){
@@ -2452,7 +2453,8 @@ inits.composer = {fn:function(){
     var plates = 1 + Math.floor(R()*density);
     for(var i=0;i<plates;i++){
       n.plate++;
-      var m = new THREE.Mesh(new THREE.BoxGeometry(1.6+R()*0.9, 0.05, 1.1+R()*0.6), glass(0xefe98a, 0.5));
+      var pw = 1.6+R()*0.9, pd = 1.1+R()*0.6;   /* same draw order as before: one seed, one composition */
+      var m = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.05, pd), glass(0xefe98a, 0.5));
       var plx = snap((R()-0.5)*0.9, 0.25), plz = snap((R()-0.5)*0.7, 0.25);
       m.position.set(plx, terrainH(plx, plz) + 0.05 + i*(0.34+R()*0.2) + (R()<0.4 ? 0.7+R()*0.7 : 0), plz);
       m.rotation.y = Math.floor(R()*4)*Math.PI/4;
@@ -2462,7 +2464,8 @@ inits.composer = {fn:function(){
     for(var i=0;i<boxes;i++){
       n.box++;
       var sz = 0.45 + R()*0.5;
-      var m = new THREE.Mesh(new THREE.BoxGeometry(sz, sz*(0.7+R()*0.9), sz), i%2 ? glass(0x9fe8c4, 0.6) : M.white);
+      var bh = sz*(0.7+R()*0.9);
+      var m = new THREE.Mesh(new THREE.BoxGeometry(sz, bh, sz), i%2 ? glass(0x9fe8c4, 0.6) : M.white);
       var bx2 = snap((R()-0.5)*2.2, 0.25), bz2 = snap((R()-0.5)*1.8, 0.25);
       m.position.set(bx2, terrainH(bx2, bz2) + m.geometry.parameters.height/2 + (R()<0.35 ? 0.6+R()*0.8 : 0), bz2);
       m.rotation.y = Math.floor(R()*2)*Math.PI/4;
@@ -2492,7 +2495,8 @@ inits.composer = {fn:function(){
     for(var i=0;i<sats;i++){
       n.node++;
       var a = R()*Math.PI*2;
-      var m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2+R()*0.08, 0), new THREE.MeshPhongMaterial({color:0xf0a8c8, shininess:70}));
+      var nr = 0.2+R()*0.08;
+      var m = new THREE.Mesh(new THREE.IcosahedronGeometry(nr, 0), new THREE.MeshPhongMaterial({color:0xf0a8c8, shininess:70}));
       m.position.set(Math.cos(a)*2.75, 0.24, Math.sin(a)*2.75);
       el(m, 'node', 'Node 0'+n.node, [nr*2, nr*2, nr*2]);
     }
@@ -2602,8 +2606,8 @@ inits.composer = {fn:function(){
     a.href = canvas.toDataURL('image/png'); a.download = 'ete-composition-'+seed+'.png';
     a.click();
   });
-  document.getElementById('comp-load').addEventListener('click', function(){
-    window.__pendingComposition = {
+  function trustComposition(){
+    return {
       seed:seed,
       envelope:{position:envMesh.position.toArray(),
         size:[envMesh.geometry.parameters.width, envMesh.geometry.parameters.height, envMesh.geometry.parameters.depth],
@@ -2614,6 +2618,9 @@ inits.composer = {fn:function(){
           size:[p.width || p.radius || 0.4, p.height || 0.5, p.depth || p.radius || 0.4]};
       })
     };
+  }
+  document.getElementById('comp-load').addEventListener('click', function(){
+    window.__pendingComposition = trustComposition();
     show('trust');
     if(window.__pendingComposition && window.__trustLoad) window.__trustLoad();
   });
@@ -2718,8 +2725,9 @@ inits.composer = {fn:function(){
     sha256(JSON.stringify(data.elements)).then(function(h){
       data.sha256 = h;
       window.__COMPOSED = data;
-      if(window.__trustLoadComposed) window.__trustLoadComposed(data);
+      window.__pendingComposition = trustComposition();
       show('trust');
+      if(window.__pendingComposition && window.__trustLoad) window.__trustLoad();
       try{ history.replaceState(null, '', '#/trust'); }catch(err){}
     });
   });
